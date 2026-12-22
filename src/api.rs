@@ -1,4 +1,5 @@
 //! Only dashboard reads. Never follow redirects or expose server error bodies or URLs.
+use crate::credentials;
 use crate::telemetry::{Fault, Fleet, History, Pool, Rate, Snapshot, Stats};
 use reqwest::{
     Client, Url,
@@ -7,9 +8,6 @@ use reqwest::{
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
-    env,
-    fs::File,
-    io::Read,
     path::Path,
     time::{Duration, Instant},
 };
@@ -44,36 +42,10 @@ fn endpoint(input: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn headers(path: Option<&Path>) -> Result<HeaderMap, String> {
-    let key = if let Some(path) = path {
-        let file = File::open(path).map_err(|_| "Cannot open key file")?;
-        let meta = file.metadata().map_err(|_| "Cannot inspect key file")?;
-        if !meta.is_file() {
-            return Err("Key file must be a regular file".into());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if meta.permissions().mode() & 0o077 != 0 {
-                return Err("Key file must be private (chmod 600)".into());
-            }
-        }
-        let mut key = String::new();
-        file.take(4097)
-            .read_to_string(&mut key)
-            .map_err(|_| "Cannot read key file")?;
-        Some(key)
-    } else {
-        env::var_os("RADIANCE_API_KEY")
-            .map(|v| v.into_string().map_err(|_| "Invalid key encoding"))
-            .transpose()?
-    };
+fn headers(base: &Url, path: Option<&Path>) -> Result<HeaderMap, String> {
     let mut map = HeaderMap::new();
-    if let Some(raw) = key {
-        let key = raw.trim_end_matches(['\r', '\n']);
-        if raw.len() > 4096 || key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err("Expected a single nonempty API key".into());
-        }
+    if let Some(raw) = credentials::resolve(base, path)? {
+        let key = credentials::validate(&raw)?;
         let mut value = HeaderValue::from_str(&format!("Bearer {key}"))
             .map_err(|_| "Invalid API key format")?;
         value.set_sensitive(true);
@@ -99,7 +71,7 @@ impl Api {
         let http = Client::builder()
             .no_proxy()
             .redirect(redirect::Policy::none())
-            .default_headers(headers(key_file)?)
+            .default_headers(headers(&base, key_file)?)
             .timeout(Duration::from_millis(1800))
             .build()
             .map_err(|_| "Cannot initialize HTTP client")?;

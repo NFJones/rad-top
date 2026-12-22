@@ -8,6 +8,7 @@ import pty
 import select
 import signal
 import subprocess
+import sys
 import tempfile
 import termios
 import threading
@@ -122,6 +123,63 @@ class Screen:
 
 
 class Acceptance(unittest.TestCase):
+    def test_private_local_key_lifecycle(self):
+        # Give the prompt a controlling terminal, never the developer's actual TTY.
+        with tempfile.TemporaryDirectory() as root, fixture() as srv:
+            env = {**ENV, 'XDG_CONFIG_HOME': root, 'HOME': root}
+            path = pathlib.Path(root) / 'rad-top' / 'radiance.key'
+
+            def manage(*args):
+                return subprocess.run([BIN, *args], env=env, text=True,
+                                      capture_output=True, timeout=5)
+
+            def save(value, expected=0):
+                master, slave = pty.openpty()
+                try:
+                    original = termios.tcgetattr(slave)
+                    setup = ('import fcntl,os,sys,termios; '
+                             'fcntl.ioctl(0,termios.TIOCSCTTY,0); '
+                             'os.execv(sys.argv[1],sys.argv[1:])')
+                    with subprocess.Popen([sys.executable, '-c', setup, BIN, '--save-key'],
+                                          env=env, start_new_session=True, stdin=slave,
+                                          stdout=slave, stderr=slave) as proc:
+                        try:
+                            output = bytearray()
+                            deadline = time.monotonic() + 4
+                            while b'(hidden)' not in output or termios.tcgetattr(slave)[3] & termios.ECHO:
+                                self.assertLess(time.monotonic(), deadline)
+                                if select.select([master], [], [], .02)[0]:
+                                    output.extend(os.read(master, 4096))
+                            os.write(master, value + b'\n')
+                            self.assertEqual(proc.wait(timeout=4), expected)
+                            while select.select([master], [], [], 0)[0]:
+                                output.extend(os.read(master, 4096))
+                            self.assertNotIn(value, output)
+                            self.assertEqual(termios.tcgetattr(slave), original)
+                        finally:
+                            if proc.poll() is None:
+                                proc.kill()
+                finally:
+                    os.close(master)
+                    os.close(slave)
+
+            save(b'fixture-only')
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_bytes(), b'fixture-only')
+            # The mock server accepts this key, but is NOT the saved origin.
+            self.assertIn('401', manage('--once', '--url', srv.url).stderr)
+            self.assertEqual(manage('--once', '--url', srv.url, '--key-file', str(path)).returncode, 0)
+            save(b'invalid input', expected=1)
+            self.assertEqual(path.read_bytes(), b'fixture-only')
+            save(b'replacement-only')
+            self.assertEqual(path.read_bytes(), b'replacement-only')
+            self.assertNotEqual(manage('--forget-key', '--url', srv.url).returncode, 0)
+            self.assertTrue(path.exists())
+            self.assertEqual(manage('--forget-key').returncode, 0)
+            self.assertFalse(path.exists())
+            self.assertEqual(manage('--forget-key').returncode, 0)
+
     def test_keyboard_resize_and_restore(self):
         with Screen('--demo') as screen:
             screen.read_until(lambda: b'mistral-nano' in screen.output)

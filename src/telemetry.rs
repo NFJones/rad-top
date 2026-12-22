@@ -27,7 +27,7 @@ impl Fault {
     }
     pub fn message(self) -> String {
         match self {
-            Self::Auth => "401: supply RADIANCE_API_KEY or --key-file and restart".into(),
+            Self::Auth => "401: use --save-key for local Radiance or supply --key-file".into(),
             Self::Forbidden => "403: monitoring access denied; check permissions".into(),
             Self::Offline => "Cannot connect to Radiance; check URL and TLS".into(),
             Self::Timeout => "Telemetry request timed out".into(),

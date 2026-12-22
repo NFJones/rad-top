@@ -9,6 +9,7 @@ monitoring, data, and safety contracts. Keep `main.rs` thin.
 | --- | --- |
 | `src/main.rs` | Command-line options and process exit. |
 | `src/api.rs` | Read-only HTTP, configuration validation, per-scope polling. |
+| `src/credentials.rs` | Local key lookup, hidden setup prompt and private storage. |
 | `src/telemetry.rs` | Wire types, history windows, accounting, and health. |
 | `src/app.rs` | Sampler scheduling, terminal lifecycle, and key handling. |
 | `src/ui.rs` | Ratatui layout and plain-text renderer. |

@@ -14,12 +14,20 @@ including CMake for the TLS dependencies, and `just`. From this directory:
 just demo                         # synthetic, no network or key required
 just install                      # locked release build, normally ~/.cargo/bin
 rad-top --help
-rad-top --key-file "$HOME/.config/rad-top/radiance.key"
+rad-top --save-key                # once per user, hidden terminal prompt
+rad-top                           # reuse the saved key on subsequent runs
 ```
 
-Supply an **existing, authorized** Radiance API key in that file (one line,
-`chmod 600`) or use `RADIANCE_API_KEY` from your environment. The key file is
-optional and takes precedence. Never put the key itself on the command line.
+Enter an **existing, authorized** Radiance API key, not an Open WebUI password.
+On Linux and macOS, `--save-key` stores it in plaintext in a private file
+(`0600`) at `~/.config/rad-top/radiance.key`, or under `$XDG_CONFIG_HOME/rad-top/`
+when set to an absolute path. The `rad-top` directory must be private (`0700`).
+Run `--save-key` again to replace it or `rad-top --forget-key` to remove it.
+Neither operation contacts Radiance, validates the key with it, or revokes it.
+
+`--key-file` (or `RAD_TOP_KEY_FILE`) takes priority over `RADIANCE_API_KEY`,
+then the saved key. Automatic lookup only applies to `http://127.0.0.1:8000/`,
+not another port, hostname or path. Never put a key on the command line.
 The default URL is `http://127.0.0.1:8000`; pass a server root, not `/v1`.
 For remote use, choose HTTPS or a trusted SSH tunnel:
 

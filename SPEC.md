@@ -6,9 +6,16 @@ Target: the Radiance 2.12.1 dashboard protocol. Issue only GETs. Append paths to
 the configured base, preserving any reverse-proxy path prefix. Do not follow
 redirects or use implicit HTTP proxies. Reject URL credentials, queries, fragments
 and non-HTTPS URLs except HTTP on localhost or loopback. Read a bearer key at
-startup from a private regular file or the environment. Without a key try an
+startup from an explicit private regular file, then `RADIANCE_API_KEY`, then
+the current user's saved key for `http://127.0.0.1:8000/` only. Without a key try an
 anonymous read. Never print response bodies, keys, request IDs, paths from the
 server, session names, or prompt text. Demo mode does not connect or read a key.
+
+On Unix, `--save-key` prompts without echo and atomically replaces the plaintext
+`radiance.key` in the user's private `rad-top` configuration directory (absolute
+`XDG_CONFIG_HOME`, otherwise `$HOME/.config`). The directory must be owned by
+the user, mode 0700; the saved regular file must be private and user-owned.
+`--forget-key` removes only that file. Both commands exit without network access.
 
 1. Read `history` immediately and on a one-second schedule. `live` holds the
    fleet; `t` contains Unix seconds and `c` holds aligned nullable columns.

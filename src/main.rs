@@ -1,6 +1,7 @@
 //! rad-top: an API-only, read-only Radiance dashboard.
 mod api;
 mod app;
+mod credentials;
 mod demo;
 mod telemetry;
 mod ui;
@@ -12,11 +13,17 @@ use std::{path::PathBuf, process::ExitCode};
 #[command(version, about)]
 struct Options {
     /// Radiance base URL (HTTPS required outside loopback).
-    #[arg(long, env = "RAD_TOP_URL", default_value = "http://127.0.0.1:8000")]
+    #[arg(long, env = "RAD_TOP_URL", default_value = credentials::LOCAL_URL)]
     url: String,
-    /// Private single-line bearer key file. Otherwise use RADIANCE_API_KEY.
+    /// Override RADIANCE_API_KEY and the saved local key with a private key file.
     #[arg(long, env = "RAD_TOP_KEY_FILE")]
     key_file: Option<PathBuf>,
+    /// Prompt privately to save or replace this user's local Radiance key and exit.
+    #[arg(long, conflicts_with_all = ["demo", "once", "key_file", "forget_key"])]
+    save_key: bool,
+    /// Remove this user's saved local key and exit (does not revoke the key).
+    #[arg(long, conflicts_with_all = ["demo", "once", "key_file"])]
+    forget_key: bool,
     /// Cycle synthetic workloads without accessing credentials or the network.
     #[arg(long)]
     demo: bool,
@@ -34,7 +41,12 @@ struct Options {
 #[tokio::main(worker_threads = 2)]
 async fn main() -> ExitCode {
     let options = Options::parse();
-    match app::run(options).await {
+    let result = if options.save_key || options.forget_key {
+        credentials::manage(&options.url, options.save_key)
+    } else {
+        app::run(options).await
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("rad-top: {message}");
