@@ -1,0 +1,24 @@
+# Cargo outputs and local test reports (track Cargo.lock)
+/target/
+*.rs.bk
+*.profraw
+
+# Private settings, credentials, and troubleshooting captures
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+/rad-top.local.toml
+/captures/
+/docs/reference/
+*.log
+
+# Editor and OS files
+/.idea/
+/.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
