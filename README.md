@@ -8,38 +8,37 @@ filesystem.
 
 ## Install from source
 
-On Linux or macOS, you’ll need stable Rust with Cargo, a C compiler, CMake,
-and `just`. Run these commands from the repository root:
+On Linux or macOS, install stable Rust with Cargo, a C compiler, CMake, and
+`just`. From the repository root, run:
 
 ```sh
 just install
-rad-top --demo
 ```
 
-The demo needs no server or API key. Press `q` to quit. To try it without
-installing, run `just demo` instead.
+Make sure the install directory is on your `PATH`. It’s usually `~/.cargo/bin`.
+If Cargo’s home isn’t writable and `CARGO_INSTALL_ROOT` is unset, `just install`
+uses `target/rad-top-install/bin` instead.
 
-If `rad-top` isn’t found, add the install directory to your `PATH`. It’s
-usually `~/.cargo/bin`. If Cargo’s home isn’t writable and `CARGO_INSTALL_ROOT`
-is unset, `just install` uses `target/rad-top-install/bin` instead.
+**Try it without a server or API key:** run `rad-top --demo` after installation
+or `just demo` from the repository without installing. Press `q` to quit.
 
 ## Connect to Radiance
 
 Run `rad-top` for the live dashboard or `rad-top --once` for a plain-text
-snapshot. Both default to `http://127.0.0.1:8000` and target the Radiance
-2.12.1 dashboard API.
+snapshot. Both use `http://127.0.0.1:8000` by default and target the
+Radiance 2.12.1 dashboard API.
 
-For a remote server, use its HTTPS base URL without `/v1`. If authentication
-is required, pass the path to a file containing your Radiance API key (mode
-`0600`), never the key itself:
+For a remote server, use its HTTPS base URL without `/v1`. If it requires
+authentication, pass the path to a private file (mode `0600`) containing
+your Radiance API key. Never put the key itself on the command line.
 
 ```sh
 rad-top --url https://radiance.example.org --key-file /path/to/private.key
 ```
 
-rad-top checks `--key-file` (or `RAD_TOP_KEY_FILE`), then `RADIANCE_API_KEY`,
-then a saved key **only for the default local URL**. Without credentials,
-it tries anonymous access.
+The key file takes precedence over `RADIANCE_API_KEY`. If neither is set,
+rad-top looks for a saved key **only for the default local URL**. Without
+a key, it tries anonymous access.
 
 **Optional:** `rad-top --save-key` prompts for an existing local API key and
 stores it in **plaintext** in a private file. `rad-top --forget-key` removes
@@ -47,15 +46,20 @@ the local copy without revoking the key.
 
 ## Use the dashboard
 
-The overview fits **80×24**. Use **120×32** for full diagnostics.
+Start with an **80×24** terminal or use **120×32** for full diagnostics.
 The dashboard follows active work by default. `>` marks the selected model.
 
-- `j` / `k` or ↓ / ↑: select a model. Press `a` to follow active work again.
-- `d`: toggle diagnostics. `Space`: pause or resume. `r`: refresh once.
-- `?`: show all controls. `q`: quit.
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` or `k` / `j` | Select a model |
+| `a` | Resume following active work |
+| `d` | Toggle diagnostics |
+| `Space` / `r` | Pause or resume sampling / refresh once |
+| `?` / `q` | Show help / quit |
 
-In the model table, `ACTIVE` shows requests against the reported limit
-(e.g. `1/4`), `WAIT` counts queued requests, and `TOK/S` shows decode speed.
+`ACTIVE` counts requests in progress and includes the limit when reported
+(`1/4` means one active request out of four allowed). `WAIT` counts queued
+requests. `TOK/S` shows how many tokens the model generates per second.
 A dash means unavailable, not zero. `STALE` means the data is no longer live.
 
 See `rad-top --help` for options and [SPEC.md](SPEC.md) for metric definitions.
