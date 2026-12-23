@@ -52,27 +52,33 @@ Example, abbreviated synthetic data:
 
 ```text
  rad-top  WAITING  DEMO   sample 0.2s ago
- 1 active   1 waiting
+ 1 active   1 waiting   1 resident   1 parked   4 cold   0 failed
  ! qwen4 waiting for GPU space
-
- CAPACITY
-                Free GiB            Used / total GiB GPU busy
- GPU 0 (least)       2.3  #########.   29.6 /   31.9      94%
- GPU 1               2.5  #########.   29.4 /   31.9      91%
- Host pinned        28.0               68.0 /   96.0
-
- MODELS   AUTO
-   MODEL               STATE         ACTIVE  WAIT DECODE TOK/S
- > mistral-nano        decode           1/4     0        134.0
-   qwen4               parked             0     1            -
-
- Selected: mistral-nano   Decode 134.0 tok/s   TTFT p50 0.80s
- d details   j/k select   h/l GPU   Space pause   ? help   q quit
+ CAPACITY   GiB / memory held
+ Device            Free  Memory          Used / total    Busy    Temp
+ GPU 0 (least)      2.3  ###########.   29.6 /   31.9     94%     71C
+ GPU 1              2.5  ###########.   29.4 /   31.9     91%     69C
+ Host pinned       28.0  #########...   68.0 /   96.0  budget
+ MODELS  6 physical  memory in GiB   AUTO: following active work
+   MODEL                 STATE         ACTIVE  WAIT   TOK/S   GPU0   GPU1   HOST
+ > mistral-nano          decode           1/4     0   134.0   25.3   25.3   48.0
+   qwen4                 parked             0     1       -    3.0    3.0   20.0
+ Pool background -> mistral-nano
+ > mistral-nano   60s / separate scales   TTFT p50 0.80s
+ Decode     134.0 tok/s   ##@@@..#@@@##@@@@##@.@
+ Prefill      0.0 tok/s   .@.......@...@...@....
+ KV 340.0k / 907.1k tokens    Prefix 98%    Draft 64%
+ d details   j/k select   a auto   Space pause   ? help   q quit   h/l GPUs
 ```
 
 Start with the overview at **80×24** or larger. Press `d` for diagnostics;
 **120×32** fits the full breakdown. The model list scrolls with selection and
 follows active work by default.
+
+Blue/cyan links memory bars and holdings. Green highlights active work and
+decode rates, violet marks selection, routing and keys, amber flags waits or
+degraded data, and red marks failures. `>` identifies the selected model even
+in monochrome. Use `--theme light` or `--theme dark` for a matched background.
 
 | Key | Action |
 | --- | --- |
@@ -91,12 +97,15 @@ follows active work by default.
   that GPU's total. Busy is utilization, not allocation or a health warning.
   Host pinned is Radiance's pinned-memory budget, **not** system RAM. The
   monitor does not predict whether an unloaded model will fit.
-- **Models** show state, active requests against the reported cap, waiting
-  requests, and decode tokens/s. The selected-model summary also shows median
-  time to first token (TTFT) for recent completions.
-- **Diagnostics** add model holdings, pool routing, GPU hardware readings and
-  allocation breakdown, and the selected model's trends, KV/cache metrics,
-  and lifecycle counters. A parked model may still hold memory. KV is part of
+- **Models** show state, active requests against the reported cap, waits,
+  decode tokens/s and GPU/host holdings. A parked model may still hold memory.
+  Wide screens add median time to first token (TTFT) per model, GPU power
+  and memory utilization.
+- **Below the table**, see the current pool route and the selected model's
+  TTFT, cache metrics and 60-second trends. Decode and prefill have independent
+  scales: compare the numbers, not the heights, across charts.
+- **Diagnostics** add GPU allocation breakdowns, expert tiers and lifecycle
+  counters in the full view. KV is part of
   an allocation, not extra VRAM. Expert tier counts are units, not bytes.
   See [SPEC.md](SPEC.md).
 

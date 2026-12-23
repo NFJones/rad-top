@@ -183,14 +183,15 @@ class Acceptance(unittest.TestCase):
     def test_keyboard_resize_and_restore(self):
         with Screen('--demo') as screen:
             # Ratatui can skip blank cells with cursor moves, so match words.
-            screen.read_until(lambda: b'134.0' in screen.output and b'details' in screen.output)
-            self.assertNotIn(b'background', screen.output)
+            screen.read_until(lambda: b'134.0' in screen.output and b'details' in screen.output
+                              and b'Prefill' in screen.output and b'background' in screen.output)
+            self.assertNotIn(b'queues', screen.output)
             screen.send(b'j')
             screen.read_until(lambda: b'PINNED' in screen.output)
             screen.output.clear()
             screen.send(b'd')
             screen.read_until(lambda: b'overview' in screen.output)
-            self.assertIn(b'background', screen.output)
+            self.assertIn(b'queues', screen.output)
             self.assertIn(b'PINNED', screen.output)
             screen.output.clear()
             screen.send(b'\x1b')
@@ -205,11 +206,11 @@ class Acceptance(unittest.TestCase):
             termios.tcsetwinsize(screen.slave, (24, 80))
             screen.proc.send_signal(signal.SIGWINCH)
             screen.output.clear()
-            screen.read_until(lambda: b'CAPACITY' in screen.output)
+            screen.read_until(lambda: b'CAPACITY' in screen.output and b'Prefill' in screen.output)
             screen.output.clear()
             screen.send(b'd')
             screen.read_until(lambda: b'overview' in screen.output)
-            self.assertIn(b'Prefill', screen.output)
+            self.assertIn(b'Experts', screen.output)
             screen.send(b'\x03')
 
     def test_one_shot_key_file_and_denials(self):

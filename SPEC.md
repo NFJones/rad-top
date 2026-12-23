@@ -65,8 +65,10 @@ the user, mode 0700; the saved regular file must be private and user-owned.
 - API additions are ignored. Missing optional values show a dash or an absent
   section. Invalid required fields, unsorted times or mismatched column lengths
   fail only their scope. Never use raw terminal control characters from labels.
-- The default interactive overview targets 80×24 and keeps workload, capacity,
-  the model list, and the selected model's summary in view. `d` toggles
+- The default 80×24 overview reserves a notice line above capacity. Model rows
+  show work and holdings together, followed by the pool route and selected
+  resident's TTFT, trends and cache metrics. Wide layouts (108+ columns) add
+  GPU power, memory utilization and per-model TTFT. `d` toggles
   diagnostics without resetting model selection or GPU position. The full
   diagnostics layout targets 120×32. Selection, severity and missing values do
   not depend on color. `--theme` accepts `terminal`, `dark`, and `light`;

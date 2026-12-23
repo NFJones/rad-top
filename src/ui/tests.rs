@@ -21,23 +21,35 @@ fn overview_includes_both_cards_and_the_entire_six_model_fleet() {
                 "qwen4-uncensored",
                 "(least)",
                 "TTFT p50",
-                "DECODE TOK/S",
+                "TOK/S",
+                "GPU0",
+                "GPU1",
+                "HOST",
+                "Pool background",
+                "KV 3",
+                "Prefix 98%",
+                "Draft 64%",
+                "Decode",
+                "Prefill",
+                "Temp",
             ] {
                 assert!(text.contains(label), "{w}x{h}: missing {label}: {text}");
             }
+            assert_eq!(text.contains("Mem busy"), w >= 108);
+            assert_eq!(text.contains("Power"), w >= 108);
+            assert_eq!(text.contains("Preemptions"), w >= 108);
+            let parked = text
+                .lines()
+                .find(|row| row.contains("parked") && row.contains("qwen4"))
+                .unwrap();
+            assert!(parked.contains("3.0    3.0   20.0"), "{parked}");
             if step == 13 {
                 assert!(text.contains("qwen4 waiting for GPU space"));
             }
             if step == 31 {
                 assert!(text.contains("glimmer1.5 failed to load"));
             }
-            for label in [
-                "Pool background",
-                "KV 3",
-                "Experts",
-                "Prefill",
-                "queues 0.3 GiB",
-            ] {
+            for label in ["Experts", "queues 0.3 GiB", "Unloads"] {
                 assert!(!text.contains(label), "overview shows {label}: {text}");
             }
             v.details = true;
@@ -46,6 +58,119 @@ fn overview_includes_both_cards_and_the_entire_six_model_fleet() {
                 assert!(text.contains(label), "{w}x{h}: missing {label}: {text}");
             }
             assert_eq!(text.contains("queues 0.3 GiB"), w >= 120);
+        }
+    }
+}
+
+#[test]
+fn overview_has_stable_positions_and_fits_both_grids() {
+    for (width, height, bar_len) in [(80, 24, 12), (120, 32, 32)] {
+        let mut table_row = None;
+        for step in [0, 13, 31] {
+            let s = demo::snapshot(step);
+            let mut v = View::new(true, true, true);
+            v.follow(&s);
+            let grid = rows(&s, &v, width, height);
+            assert!(grid.len() < height);
+            for row in &grid {
+                assert!(row.width() <= width, "{width}: {row}");
+            }
+            let index = grid
+                .iter()
+                .position(|row| row.to_string().contains("MODELS"))
+                .unwrap();
+            assert_eq!(*table_row.get_or_insert(index), index);
+            for row in &grid[index + 2..index + 8] {
+                assert_eq!(row.width(), grid[index + 1].width(), "{row}");
+            }
+            for label in ["GPU 0 (least)", "GPU 1", "Host pinned"] {
+                let line = grid
+                    .iter()
+                    .map(ToString::to_string)
+                    .find(|r| r.trim_start().starts_with(label))
+                    .unwrap();
+                let bar = line
+                    .split_whitespace()
+                    .find(|word| word.starts_with('#'))
+                    .unwrap();
+                assert_eq!(bar.len(), bar_len);
+            }
+        }
+    }
+}
+
+#[test]
+fn bands_fill_every_column_without_coloring_adjacent_rows() {
+    let s = demo::snapshot(0);
+    for theme in [Theme::Terminal, Theme::Dark, Theme::Light] {
+        let mut v = View::new(false, false, true);
+        v.theme = theme;
+        v.follow(&s);
+        for (width, height) in [(80, 24), (120, 32)] {
+            let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+            term.draw(|frame| draw(frame, &s, &v)).unwrap();
+            let buf = term.backend().buffer();
+            let base = theme.background().unwrap_or(Color::Reset);
+            let mut bands = 0;
+            for y in 0..height {
+                let bg = buf[(0, y)].bg;
+                if bg != base {
+                    bands += 1;
+                }
+                for x in 1..width {
+                    assert_eq!(buf[(x, y)].bg, bg, "{width}x{height} at {x},{y}");
+                }
+            }
+            // Title, capacity, models, selected row, trends and footer.
+            assert_eq!(bands, 6);
+        }
+    }
+}
+
+#[test]
+fn selected_row_retains_warning_and_memory_colors_in_each_palette() {
+    let s = demo::snapshot(13);
+    for theme in [Theme::Terminal, Theme::Light, Theme::Dark] {
+        for mono in [false, true] {
+            let mut v = View::new(true, mono, true);
+            v.theme = theme;
+            v.follow(&s);
+            v.select(&s, 3);
+            assert_eq!(v.selected, "qwen4");
+            let mut term = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            term.draw(|frame| draw(frame, &s, &v)).unwrap();
+            let buf = term.backend().buffer();
+            let find = |prefix: &str, token: &str| {
+                for y in 0..24 {
+                    let line: String = (0..80).map(|x| buf[(x, y)].symbol()).collect();
+                    if line.starts_with(prefix) {
+                        return &buf[(line.find(token).unwrap() as u16, y)];
+                    }
+                }
+                panic!("missing {prefix}");
+            };
+            let name = find(" > qwen4 ", "qwen4");
+            let wait = find(" > qwen4 ", "1");
+            let held = find(" > qwen4 ", "3.0");
+            let decode = s.details["mistral-nano"].rate(true).unwrap();
+            let rate = find("   mistral-nano", &format!("{decode:.1}"));
+            assert!(name.modifier.contains(Modifier::BOLD));
+            if mono {
+                assert!(
+                    buf.content
+                        .iter()
+                        .all(|cell| cell.fg == Color::Reset && cell.bg == Color::Reset)
+                );
+            } else {
+                assert_ne!(name.bg, rate.bg);
+                assert_eq!(wait.bg, name.bg);
+                assert_eq!(Some(name.fg), theme.foreground(Tone::Selection));
+                assert_eq!(Some(wait.fg), theme.foreground(Tone::Warning));
+                assert_eq!(Some(held.fg), theme.foreground(Tone::Memory));
+                assert_eq!(Some(rate.fg), theme.foreground(Tone::Work));
+                assert_ne!(held.fg, rate.fg);
+                assert_ne!(name.fg, wait.fg);
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::Block,
 };
 use std::time::Instant;
 use unicode_width::UnicodeWidthChar;
@@ -29,6 +29,8 @@ pub enum Theme {
 enum Tone {
     Primary,
     Secondary,
+    Memory,
+    Work,
     Selection,
     Warning,
     Failure,
@@ -43,24 +45,31 @@ impl Theme {
         use Tone::*;
         match self {
             Self::Terminal => match tone {
-                Primary | Secondary => None,
-                Selection => Some(Color::LightCyan),
+                Primary => None,
+                Secondary => Some(Color::Indexed(246)),
+                Memory => Some(Color::LightCyan),
+                Work => Some(Color::LightGreen),
+                Selection => Some(Color::LightMagenta),
                 Warning => Some(Color::Yellow),
                 Failure => Some(Color::LightRed),
             },
             Self::Dark => Some(rgb(match tone {
-                Primary => 0xe6edf3,
-                Secondary => 0x9aa9b8,
-                Selection => 0x79c0ff,
-                Warning => 0xe3b341,
-                Failure => 0xff7b72,
+                Primary => 0xedf4fb,
+                Secondary => 0x9fb2c7,
+                Memory => 0x7dc2ff,
+                Work => 0x5de2b2,
+                Selection => 0xc7abff,
+                Warning => 0xffd080,
+                Failure => 0xff8c91,
             })),
             Self::Light => Some(rgb(match tone {
-                Primary => 0x20252c,
-                Secondary => 0x546373,
-                Selection => 0x005e96,
-                Warning => 0x805600,
-                Failure => 0xa52620,
+                Primary => 0x192739,
+                Secondary => 0x455973,
+                Memory => 0x005e96,
+                Work => 0x00664c,
+                Selection => 0x6841aa,
+                Warning => 0x864800,
+                Failure => 0xac2336,
             })),
         }
     }
@@ -68,8 +77,8 @@ impl Theme {
     fn background(self) -> Option<Color> {
         match self {
             Self::Terminal => None,
-            Self::Dark => Some(rgb(0x151a21)),
-            Self::Light => Some(rgb(0xfafbfc)),
+            Self::Dark => Some(rgb(0x101720)),
+            Self::Light => Some(rgb(0xf6f8fc)),
         }
     }
 }
@@ -163,6 +172,20 @@ impl View {
     }
     fn span(&self, text: impl Into<String>, tone: Tone, strong: bool) -> Span<'static> {
         Span::styled(text.into(), self.style(tone, strong))
+    }
+    fn band(&self, spans: Vec<Span<'static>>, selected: bool) -> Row {
+        let row = Line::from(spans);
+        if self.mono {
+            return row;
+        }
+        let style = match self.theme {
+            Theme::Terminal => Style::default()
+                .fg(Color::White)
+                .bg(Color::Indexed(if selected { 24 } else { 234 })),
+            Theme::Dark => Style::default().bg(rgb(if selected { 0x1c3046 } else { 0x192737 })),
+            Theme::Light => Style::default().bg(rgb(if selected { 0xdceafa } else { 0xe9eef7 })),
+        };
+        row.style(style)
     }
     fn dash(&self) -> &'static str {
         if self.ascii { "-" } else { "—" }
@@ -292,18 +315,18 @@ impl View {
                 true,
             ));
         }
-        if !self.details {
-            return Line::default();
-        }
-        Line::from(match overview::least_free(&f.cards) {
-            Some((card, bytes)) => format!(
-                "   Tightest GPU headroom: {} GiB on GPU {}  |  {} model changes in 60s",
-                self.gib(Some(bytes)),
-                card.card,
-                s.swaps.len()
+        let Some((card, bytes)) = overview::least_free(&f.cards) else {
+            return Line::from(" No GPU headroom reported");
+        };
+        Line::from(vec![
+            self.span(" Least free: ", Tone::Memory, true),
+            Span::raw(format!("GPU {} - {} GiB", card.card, self.gib(Some(bytes)))),
+            self.span(
+                format!("    {} model changes in 60s", s.swaps.len()),
+                Tone::Secondary,
+                false,
             ),
-            None => "   No GPU headroom reported".into(),
-        })
+        ])
     }
     fn bar(&self, parts: &[(u64, &str)], total: Bytes, len: usize) -> Span<'static> {
         let mut bar = String::new();
@@ -321,7 +344,7 @@ impl View {
             }
         }
         bar.push_str(&if self.ascii { "." } else { "░" }.repeat(len - pos));
-        self.span(bar, Tone::Secondary, false)
+        self.span(bar, Tone::Memory, false)
     }
     fn used_glyph(&self) -> &'static str {
         if self.ascii { "#" } else { "█" }
@@ -552,6 +575,7 @@ fn health_tone(status: &str) -> Tone {
     match status {
         "OFFLINE" | "AUTH REQUIRED" => Tone::Failure,
         "STALE" | "DEGRADED" | "WAITING" => Tone::Warning,
+        "BUSY" => Tone::Work,
         _ => Tone::Primary,
     }
 }
@@ -565,7 +589,7 @@ fn rows(s: &Snapshot, v: &View, width: usize, height: usize) -> Vec<Row> {
         v.span(format!(" {status} "), health_tone(status), true),
     ];
     if v.demo {
-        title.push(v.span(" DEMO ", Tone::Secondary, false));
+        title.push(v.span(" DEMO ", Tone::Selection, true));
     }
     if v.paused {
         title.push(v.span(" PAUSED ", Tone::Primary, true));
@@ -574,7 +598,7 @@ fn rows(s: &Snapshot, v: &View, width: usize, height: usize) -> Vec<Row> {
         let age = now.duration_since(t).as_secs_f32();
         title.push(v.span(format!("  sample {age:.1}s ago"), Tone::Secondary, false));
     }
-    if v.details
+    if (v.details || width >= 108)
         && let Some(f) = &s.fleet
     {
         let up = f
@@ -587,7 +611,7 @@ fn rows(s: &Snapshot, v: &View, width: usize, height: usize) -> Vec<Row> {
             false,
         ));
     }
-    let mut lines = vec![Line::from(title)];
+    let mut lines = vec![v.band(title, false)];
     if width < 62 || height < 15 {
         lines.push(Line::from(" Resize to 80x24 for the overview. q quits."));
         return lines;
@@ -623,43 +647,63 @@ fn rows(s: &Snapshot, v: &View, width: usize, height: usize) -> Vec<Row> {
     let sum = |get: fn(&Model) -> Option<u64>| {
         models.iter().try_fold(0u64, |n, m| n.checked_add(get(m)?))
     };
+    let active = sum(|m| m.in_flight);
     let waiting = sum(|m| m.waiting);
+    let failed = count("failed");
     let mut work = vec![
         v.span(
-            format!(" {} active   ", v.number(sum(|m| m.in_flight))),
-            Tone::Primary,
+            format!(" {} active   ", v.number(active)),
+            if active.is_some_and(|n| n > 0) {
+                Tone::Work
+            } else {
+                Tone::Secondary
+            },
             true,
         ),
         v.span(
             format!("{} waiting", v.number(waiting)),
-            if status == "WAITING" {
+            if waiting.is_some_and(|n| n > 0) {
                 Tone::Warning
             } else {
-                Tone::Primary
+                Tone::Secondary
             },
             true,
         ),
-    ];
-    if v.details {
-        work.push(v.span(
-            format!(
-                "   {} resident   {} parked   {} cold   {} failed",
-                count("resident"),
-                count("parked"),
-                count("cold"),
-                count("failed")
-            ),
-            Tone::Secondary,
+        Span::raw(format!("   {} resident", count("resident"))),
+        v.span(
+            format!("   {} parked", count("parked")),
+            Tone::Selection,
             false,
-        ));
+        ),
+        v.span(format!("   {} cold", count("cold")), Tone::Secondary, false),
+        v.span(
+            format!("   {failed} failed"),
+            if failed > 0 {
+                Tone::Failure
+            } else {
+                Tone::Secondary
+            },
+            failed > 0,
+        ),
+    ];
+    if !v.details
+        && width >= 108
+        && let Some(rate) = s.details.get(&v.selected).and_then(|d| d.rate(true))
+    {
+        let text = format!("    {rate:.1} tok/s decode: ");
+        let room = width.saturating_sub(work.iter().map(Span::width).sum::<usize>() + text.len());
+        if room >= 8 {
+            work.push(v.span(text, Tone::Work, true));
+            work.push(Span::raw(v.label(&v.selected, room)));
+        }
     }
     lines.push(Line::from(work));
     lines.push(v.notice(s, now, status));
-    let first = v.first_card.min(f.cards.len().saturating_sub(2));
     if !v.details {
-        overview::append(v, f, s, &mut lines, width, height);
+        overview::append(v, f, s, &models, &mut lines, width, height);
         return lines;
     }
+    let first = v.first_card.min(f.cards.len().saturating_sub(2));
     let cards = &f.cards[first..(first + 2).min(f.cards.len())];
     let card_title = if f.cards.len() > 2 {
         format!(
@@ -710,57 +754,90 @@ impl View {
         } else {
             "MODELS".into()
         };
-        let extra = if self.details {
-            "   memory in GiB"
-        } else if self.automatic {
-            "   AUTO"
-        } else {
-            "   PINNED VIEW"
-        };
-        lines.push(Line::from(vec![
+        let memory = self.details || width >= 76;
+        let latency = !self.details && width >= 108;
+        let mut section = vec![
             self.span(format!(" {title}"), Tone::Primary, true),
-            self.span(extra, Tone::Secondary, false),
-        ]));
+            self.span(
+                format!("  {} physical", models.len()),
+                Tone::Secondary,
+                false,
+            ),
+        ];
+        if memory {
+            section.push(self.span("  memory in GiB", Tone::Memory, false));
+        }
+        if !self.details {
+            let mode = if self.automatic {
+                "   AUTO: following active work"
+            } else {
+                "   PINNED VIEW"
+            };
+            section.push(self.span(mode, Tone::Selection, false));
+        }
+        lines.push(self.band(section, false));
         if models.is_empty() {
             lines.push(Line::from(" No models configured"));
             return;
         }
-        let rate_width = if self.details { 7 } else { 12 };
+        let cards = if memory { cards } else { &[] };
         let card_widths: Vec<_> = cards
             .iter()
             .map(|c| 6.max(format!("GPU{}", c.card).len()))
             .collect();
-        let mem_width = if self.details {
+        let mem_width = if memory {
             7 + card_widths.iter().map(|w| w + 1).sum::<usize>()
         } else {
             0
         };
+        // Marker and name gap, state, active, wait, rate, then optional holdings and latency.
         let name_width = width
-            .saturating_sub(31 + rate_width + mem_width)
-            .clamp(5, 44);
-        let mut heading = format!("   {:<name_width$} {:<11}", "MODEL", "STATE");
+            .saturating_sub(38 + mem_width + if latency { 11 } else { 0 })
+            .clamp(5, if self.details { 44 } else { 36 });
+        let mut heading = vec![self.span(
+            format!("   {:<name_width$} {:<11}", "MODEL", "STATE"),
+            Tone::Secondary,
+            true,
+        )];
+        let mut holdings = String::new();
         for (c, w) in cards.iter().zip(&card_widths) {
-            heading.push_str(&format!(" {:>w$}", format!("GPU{}", c.card)));
+            holdings.push_str(&format!(" {:>w$}", format!("GPU{}", c.card)));
         }
-        if self.details {
-            heading.push_str("   HOST");
+        if memory {
+            holdings.push_str("   HOST");
         }
-        let rate_label = if self.details {
-            "TOK/S"
-        } else {
-            "DECODE TOK/S"
+        let append_metrics = |line: &mut Vec<Span<'static>>,
+                              work: [Span<'static>; 3],
+                              memory: Vec<Span<'static>>| {
+            if self.details {
+                line.extend(memory);
+                line.extend(work);
+            } else {
+                line.extend(work);
+                line.extend(memory);
+            }
         };
-        heading.push_str(&format!(
-            " {:>8} {:>5} {rate_label:>rate_width$}",
-            "ACTIVE", "WAIT"
-        ));
-        lines.push(Line::from(self.span(heading, Tone::Secondary, true)));
+        append_metrics(
+            &mut heading,
+            [
+                self.span("   ACTIVE", Tone::Work, true),
+                self.span("  WAIT", Tone::Secondary, true),
+                self.span("   TOK/S", Tone::Work, true),
+            ],
+            vec![self.span(holdings, Tone::Memory, true)],
+        );
+        if latency {
+            heading.push(self.span("   TTFT p50", Tone::Secondary, true));
+        }
+        lines.push(Line::from(heading));
         for m in &models[start..end] {
             let marked = m.id == self.selected;
             let d = s.details.get(&m.id);
             let mark = if marked { ">" } else { " " };
             let name_tone = if marked {
                 Tone::Selection
+            } else if m.state == "cold" {
+                Tone::Secondary
             } else {
                 Tone::Primary
             };
@@ -776,17 +853,27 @@ impl View {
             let tone = match state {
                 "failed" => Tone::Failure,
                 "unavailable" | "waiting" => Tone::Warning,
-                "cold" | "parked" => Tone::Secondary,
+                "cold" => Tone::Secondary,
+                "decode" | "prefill" | "mixed" => Tone::Work,
                 _ => Tone::Primary,
             };
             let state = self.label(state, 11);
             let state_gap = 11usize.saturating_sub(Span::raw(&state).width());
             line.push(self.span(format!("{state}{}", " ".repeat(state_gap)), tone, false));
+            let allocation = |bytes: Bytes, w: usize| {
+                let tone = if bytes.is_some_and(|b| b > 0) {
+                    Tone::Memory
+                } else {
+                    Tone::Secondary
+                };
+                self.span(format!(" {:>w$}", self.gib(bytes)), tone, false)
+            };
+            let mut holdings = Vec::new();
             for (c, w) in cards.iter().zip(&card_widths) {
-                line.push(Span::raw(format!(" {:>w$}", self.gib(m.on_card(c.card)))));
+                holdings.push(allocation(m.on_card(c.card), *w));
             }
-            if self.details {
-                line.push(Span::raw(format!(" {:>6}", self.gib(m.host()))));
+            if memory {
+                holdings.push(allocation(m.host(), 6));
             }
             let mut active = self.number(m.in_flight);
             if let Some(max) = m
@@ -796,13 +883,48 @@ impl View {
             {
                 active.push_str(&format!("/{max}"));
             }
-            line.push(Span::raw(format!(
-                " {:>8} {:>5} {:>rate_width$}",
-                active,
-                self.number(m.waiting),
-                self.fmt(d.and_then(|x| x.rate(true)), "", 1)
-            )));
-            lines.push(Line::from(line));
+            let running = m.in_flight.is_some_and(|n| n > 0);
+            let waiting = m.waiting.is_some_and(|n| n > 0);
+            let rate = d.and_then(|x| x.rate(true));
+            let generating = rate.is_some_and(|x| x > 0.);
+            append_metrics(
+                &mut line,
+                [
+                    self.span(
+                        format!(" {active:>8}"),
+                        if running { Tone::Work } else { Tone::Secondary },
+                        running,
+                    ),
+                    self.span(
+                        format!(" {:>5}", self.number(m.waiting)),
+                        if waiting {
+                            Tone::Warning
+                        } else {
+                            Tone::Secondary
+                        },
+                        waiting,
+                    ),
+                    self.span(
+                        format!(" {:>7}", self.fmt(rate, "", 1)),
+                        if generating {
+                            Tone::Work
+                        } else {
+                            Tone::Secondary
+                        },
+                        generating,
+                    ),
+                ],
+                holdings,
+            );
+            if latency {
+                let median = d.filter(|x| x.fault.is_none()).and_then(|x| x.recent().1);
+                line.push(Span::raw(format!(" {:>10}", self.fmt(median, "s", 2))));
+            }
+            lines.push(if marked {
+                self.band(line, true)
+            } else {
+                Line::from(line)
+            });
         }
     }
 
@@ -821,17 +943,25 @@ impl View {
             } else {
                 String::new()
             };
-            lines.push(Line::from(self.span(
-                format!(
-                    " Pool {}{} -> {}",
+            let mut route = Line::from(vec![
+                self.span(" Pool ", Tone::Selection, true),
+                Span::raw(format!(
+                    "{}{} -> {}",
                     self.label(&p.id, 22),
                     extra,
-                    self.label(p.routes_to.as_deref().unwrap_or(self.dash()), 24),
-                ),
-                Tone::Primary,
-                false,
-            )));
-            if !members.is_empty() {
+                    self.label(p.routes_to.as_deref().unwrap_or(self.dash()), 24)
+                )),
+            ]);
+            if !self.details && width >= 108 && !members.is_empty() {
+                let members = self.label(&members, width.saturating_sub(route.width() + 13));
+                route.push_span(self.span(
+                    format!("    Members: {members}"),
+                    Tone::Secondary,
+                    false,
+                ));
+            }
+            lines.push(route);
+            if self.details && !members.is_empty() {
                 let members = self.label(&members, width.saturating_sub(10));
                 lines.push(Line::from(self.span(
                     format!(" Members: {members}"),
@@ -841,6 +971,16 @@ impl View {
             }
         }
     }
+}
+
+fn draw_row(frame: &mut Frame, y: u16, row: Row) {
+    let area = frame.area();
+    let strip = Rect::new(area.x, y, area.width, 1);
+    // Line styles only cover the text. Paint the band through the last cell too.
+    if let Some(bg) = row.style.bg {
+        frame.buffer_mut().set_style(strip, Style::default().bg(bg));
+    }
+    frame.render_widget(row, strip);
 }
 
 pub fn draw(frame: &mut Frame, s: &Snapshot, v: &View) {
@@ -858,26 +998,31 @@ pub fn draw(frame: &mut Frame, s: &Snapshot, v: &View) {
         );
     }
     let content = rows(s, v, area.width as usize, height);
-    frame.render_widget(
-        Paragraph::new(content),
-        Rect {
-            height: area.height - 1,
-            ..area
-        },
-    );
+    let footer = area.bottom() - 1;
+    for (y, row) in (area.y..footer).zip(content) {
+        draw_row(frame, y, row);
+    }
     let keys = if v.help {
-        " ? / Esc close   q quit"
+        "?/Esc close|q quit"
     } else if area.width < 62 {
-        " q quit   ? help"
+        "q quit|? help"
     } else if v.details {
-        " d overview   j/k select   h/l GPU   p pool   ? help   q quit"
+        "d overview|j/k select|h/l GPU|p pool|? help|q quit"
+    } else if area.width >= 108 {
+        "d details|j/k select|a auto|Space pause|? help|q quit|r refresh|p pool|h/l GPUs"
+    } else if area.width >= 80 {
+        "d details|j/k select|a auto|Space pause|? help|q quit|h/l GPUs"
     } else {
-        " d details   j/k select   h/l GPU   Space pause   ? help   q quit"
+        "d details|j/k select|Space pause|? help|q quit"
     };
-    frame.render_widget(
-        Line::from(v.span(keys, Tone::Secondary, false)),
-        Rect::new(area.x, area.bottom() - 1, area.width, 1),
-    );
+    let mut shortcuts = Vec::new();
+    for item in keys.split('|') {
+        if let Some((key, action)) = item.split_once(' ') {
+            shortcuts.push(v.span(format!(" {key}"), Tone::Selection, true));
+            shortcuts.push(v.span(format!(" {action}  "), Tone::Primary, false));
+        }
+    }
+    draw_row(frame, footer, v.band(shortcuts, false));
 }
 
 pub fn plain(s: &Snapshot, v: &View, width: u16, height: u16) -> String {
