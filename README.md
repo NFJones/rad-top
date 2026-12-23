@@ -3,8 +3,7 @@
 **rad-top** is a read-only terminal dashboard for Radiance inference servers.
 When requests queue up, you can see which GPU has the least free memory
 and how much each model uses, even when parked. rad-top polls the Radiance
-API once a second without direct access to Docker, GPUs, or the server’s
-filesystem.
+API once a second.
 
 ## Install from source
 
