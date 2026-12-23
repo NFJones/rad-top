@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 authors = ["Neil Jones"]
+license = "MIT"
 description = "Monitor Radiance inference servers in the terminal: GPU memory, model activity, request queues, and token throughput"
 repository = "https://github.com/NFJones/rad-top"
 readme = "README.md"

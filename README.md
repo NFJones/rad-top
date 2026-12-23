@@ -68,3 +68,7 @@ requests. `TOK/S` shows how many tokens the model generates per second.
 A dash means unavailable, not zero. `STALE` means the data is no longer live.
 
 See `rad-top --help` for options and the [specification](https://github.com/NFJones/rad-top/blob/main/SPEC.md) for metric definitions.
+
+## License
+
+Licensed under the [MIT License](https://github.com/NFJones/rad-top/blob/main/LICENSE).
