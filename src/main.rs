@@ -36,6 +36,9 @@ struct Options {
     /// Disable color (also honors NO_COLOR).
     #[arg(long)]
     no_color: bool,
+    /// Use terminal colors or a paired dark/light palette.
+    #[arg(long, value_enum, default_value_t)]
+    theme: ui::Theme,
 }
 
 #[tokio::main(worker_threads = 2)]

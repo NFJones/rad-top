@@ -182,9 +182,20 @@ class Acceptance(unittest.TestCase):
 
     def test_keyboard_resize_and_restore(self):
         with Screen('--demo') as screen:
-            screen.read_until(lambda: b'mistral-nano' in screen.output)
+            # Ratatui can skip blank cells with cursor moves, so match words.
+            screen.read_until(lambda: b'134.0' in screen.output and b'details' in screen.output)
+            self.assertNotIn(b'background', screen.output)
             screen.send(b'j')
             screen.read_until(lambda: b'PINNED' in screen.output)
+            screen.output.clear()
+            screen.send(b'd')
+            screen.read_until(lambda: b'overview' in screen.output)
+            self.assertIn(b'background', screen.output)
+            self.assertIn(b'PINNED', screen.output)
+            screen.output.clear()
+            screen.send(b'\x1b')
+            screen.read_until(lambda: b'details' in screen.output)
+            self.assertIn(b'PINNED', screen.output)
             screen.send(b'a ?')
             screen.read_until(lambda: b'KEYS' in screen.output and b'PAUSED' in screen.output)
             screen.send(b'?')
@@ -195,6 +206,10 @@ class Acceptance(unittest.TestCase):
             screen.proc.send_signal(signal.SIGWINCH)
             screen.output.clear()
             screen.read_until(lambda: b'CAPACITY' in screen.output)
+            screen.output.clear()
+            screen.send(b'd')
+            screen.read_until(lambda: b'overview' in screen.output)
+            self.assertIn(b'Prefill', screen.output)
             screen.send(b'\x03')
 
     def test_one_shot_key_file_and_denials(self):

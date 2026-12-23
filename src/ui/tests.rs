@@ -13,18 +13,15 @@ fn overview_includes_both_cards_and_the_entire_six_model_fleet() {
                 health,
                 "GPU 0",
                 "GPU 1",
-                "HOST",
+                "Host pinned",
                 "glimmer1.5",
                 "mistral-nano",
                 "qwen-image",
                 "qwen3.8",
                 "qwen4-uncensored",
-                "Pool background",
-                "KV 3",
+                "(least)",
                 "TTFT p50",
-                "Experts",
-                "Decode",
-                "Prefill",
+                "DECODE TOK/S",
             ] {
                 assert!(text.contains(label), "{w}x{h}: missing {label}: {text}");
             }
@@ -34,9 +31,21 @@ fn overview_includes_both_cards_and_the_entire_six_model_fleet() {
             if step == 31 {
                 assert!(text.contains("glimmer1.5 failed to load"));
             }
-            if w >= 120 {
-                assert!(text.contains("queues 0.3 GiB"));
+            for label in [
+                "Pool background",
+                "KV 3",
+                "Experts",
+                "Prefill",
+                "queues 0.3 GiB",
+            ] {
+                assert!(!text.contains(label), "overview shows {label}: {text}");
             }
+            v.details = true;
+            let text = plain(&s, &v, w, h);
+            for label in ["Pool background", "KV 3", "Experts", "Prefill", "TTFT p50"] {
+                assert!(text.contains(label), "{w}x{h}: missing {label}: {text}");
+            }
+            assert_eq!(text.contains("queues 0.3 GiB"), w >= 120);
         }
     }
 }
@@ -55,6 +64,7 @@ fn pools_and_extra_cards_can_be_inspected_without_changing_selection() {
     });
     let mut v = View::new(true, true, true);
     v.follow(&s);
+    v.details = true;
     v.next_pool(&s);
     v.first_card = 1;
     let screen = plain(&s, &v, 80, 24);
@@ -70,6 +80,55 @@ fn pools_and_extra_cards_can_be_inspected_without_changing_selection() {
     }
     v.next_pool(&s);
     assert_eq!(v.pool_index, 0);
+}
+
+#[test]
+fn least_free_card_is_visible_as_a_cue_even_when_paged_out() {
+    let mut s = demo::snapshot(0);
+    s.fleet.as_mut().unwrap().cards.extend([
+        Card {
+            card: 2,
+            ..Default::default()
+        },
+        Card {
+            card: 3,
+            free_bytes: Some(0),
+            vram_bytes: Some(16 << 30),
+            ..Default::default()
+        },
+    ]);
+    for ascii in [true, false] {
+        let mut v = View::new(ascii, true, true);
+        v.follow(&s);
+        assert!(plain(&s, &v, 80, 24).contains("Least free: GPU 3 - 0.0 GiB (off-screen)"));
+        v.first_card = 2;
+        let screen = plain(&s, &v, 80, 24);
+        assert!(!screen.contains("off-screen"));
+        assert!(
+            screen
+                .lines()
+                .any(|line| line.contains("GPU 3 (least)") && line.contains("0.0"))
+        );
+        let unknown = screen.lines().find(|line| line.contains("GPU 2")).unwrap();
+        assert!(unknown.contains("n/a"));
+        assert!(!unknown.contains("0.0"));
+    }
+}
+
+#[test]
+fn paused_is_independent_of_age_and_stale_notice_beats_waiting_reason() {
+    let mut s = demo::snapshot(13);
+    let mut v = View::new(true, true, true);
+    v.follow(&s);
+    v.paused = true;
+    let fresh = plain(&s, &v, 80, 24);
+    assert!(fresh.contains("WAITING") && fresh.contains("PAUSED"));
+    s.last = Some(Instant::now() - std::time::Duration::from_secs(4));
+    let stale = plain(&s, &v, 80, 24);
+    assert!(stale.contains("STALE") && stale.contains("PAUSED"));
+    assert!(stale.contains("Showing the last sample, not live data"));
+    assert!(!stale.contains("waiting for GPU space"));
+    assert!(stale.contains("GPU 0"));
 }
 
 #[test]

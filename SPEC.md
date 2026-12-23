@@ -51,8 +51,9 @@ the user, mode 0700; the saved regular file must be private and user-owned.
   inconsistent breakdown is unavailable, never negative. GiB means 2^30 bytes.
 - Model host memory includes parked copies plus pinned bytes when reported.
   Fleet host usage is `host.held_bytes` against `host.budget_bytes`, not the
-  sum of displayed rows. The notice reports the lowest free card and observed
-  parking, restore or unload changes. It does not infer a cause from high use.
+  sum of displayed rows. The overview identifies the least-free GPU across the
+  fleet even when it is outside the displayed GPU window. Notices surface the
+  most important reported exception; they do not infer a cause from high use.
 - Render samples for up to 60 seconds (400 points and 500 recent completions
   per resident model). Sparklines show bucket peaks scaled independently;
   gaps are not zeroes. Prefer `decode` and `prefill` history rates over sticky
@@ -64,7 +65,12 @@ the user, mode 0700; the saved regular file must be private and user-owned.
 - API additions are ignored. Missing optional values show a dash or an absent
   section. Invalid required fields, unsorted times or mismatched column lengths
   fail only their scope. Never use raw terminal control characters from labels.
-- The full view targets 120×32; 80×24 keeps the overview and active details.
-  Interactive mode requires terminal stdin and stdout. `--once` uses the same
-  renderer in plain text and exits nonzero on a fleet or configuration failure.
-  Partial failure is shown in the rendered snapshot. No samples persist to disk.
+- The default interactive overview targets 80×24 and keeps workload, capacity,
+  the model list, and the selected model's summary in view. `d` toggles
+  diagnostics without resetting model selection or GPU position. The full
+  diagnostics layout targets 120×32. Selection, severity and missing values do
+  not depend on color. `--theme` accepts `terminal`, `dark`, and `light`;
+  `--no-color` and `NO_COLOR` override them.
+- Interactive mode requires terminal stdin and stdout. `--once` renders the
+  detailed view in plain text and exits nonzero on a fleet or configuration
+  failure. Partial failure is shown in the snapshot. No samples persist to disk.

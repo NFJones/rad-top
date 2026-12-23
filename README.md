@@ -39,56 +39,66 @@ rad-top --url http://127.0.0.1:18000 --key-file "$HOME/.config/rad-top/radiance.
 ```
 
 `RAD_TOP_URL` and `RAD_TOP_KEY_FILE` set defaults for those flags. Use
-`rad-top --once` to print a snapshot without taking over the terminal, or
-`rad-top --demo --once` for a sample. `--ascii` replaces Unicode graphics;
-`--no-color` or `NO_COLOR` disables color. There is no daemon to install.
+`rad-top --once` to print a detailed plain-text snapshot without taking over
+the terminal, or `rad-top --demo --once` for a sample. `--ascii` replaces
+Unicode graphics. `--theme terminal` (the default) uses your terminal's
+palette; `--theme dark` and `--theme light` use paired true-color palettes.
+`--no-color` or `NO_COLOR` disables both foreground and background colors.
+There is no daemon to install.
 
 ## Reading the screen
 
 Example, abbreviated synthetic data:
 
 ```text
- rad-top  WAITING  DEMO   Radiance 2.12.1   up 2h 14m   0.2s ago
- 1 active   1 waiting   1 resident   1 parked   4 cold   0 failed
+ rad-top  WAITING  DEMO   sample 0.2s ago
+ 1 active   1 waiting
  ! qwen4 waiting for GPU space
- CAPACITY  ------------------------------------  used / total    headroom
- GPU 0  #########.  29.6/ 31.9 GiB   2.3 free  94% busy   256W  71C
- GPU 1  #########.  29.4/ 31.9 GiB   2.5 free  91% busy   250W  69C
- HOST   #######...  68.0/ 96.0 GiB  28.0 free  Radiance pinned budget
- MODELS  ------------------------------------------------  memory in GiB
-   MODEL               STATE         GPU0   GPU1   HOST   ACTIVE  WAIT  TOK/S
- > mistral-nano        decode        25.3   25.3   48.0      1/4     0  134.0
-   qwen4               parked         3.0    3.0   20.0        0     1      -
- Pool background -> mistral-nano   [mistral-nano / qwen4]
- KV 340.0k / 907.1k now, 1700.0k max   Prefix 98%   Draft 64%
- TTFT p50 0.80s   12 completed   Preemptions 0   Drops 0 tok/s
+
+ CAPACITY
+                Free GiB            Used / total GiB GPU busy
+ GPU 0 (least)       2.3  #########.   29.6 /   31.9      94%
+ GPU 1               2.5  #########.   29.4 /   31.9      91%
+ Host pinned        28.0               68.0 /   96.0
+
+ MODELS   AUTO
+   MODEL               STATE         ACTIVE  WAIT DECODE TOK/S
+ > mistral-nano        decode           1/4     0        134.0
+   qwen4               parked             0     1            -
+
+ Selected: mistral-nano   Decode 134.0 tok/s   TTFT p50 0.80s
+ d details   j/k select   h/l GPU   Space pause   ? help   q quit
 ```
 
-Use **120×32** for the full breakdown or **80×24** for the compact view.
-The model list scrolls with selection. The view follows active work by default.
+Start with the overview at **80×24** or larger. Press `d` for diagnostics;
+**120×32** fits the full breakdown. The model list scrolls with selection and
+follows active work by default.
 
 | Key | Action |
 | --- | --- |
-| `↑` / `↓` or `k` / `j` | Select a model and keep its detail strip in view. This never pins a model on the server. |
+| `↑` / `↓` or `k` / `j` | Select a model and keep its summary in view. This never pins a model on the server. |
 | `a` | Follow active work again. |
+| `d` / `Esc` | Toggle overview and diagnostics / return to the overview. |
 | `←` / `→` or `h` / `l` | Move the two-card window on larger systems. |
-| `p` | Cycle virtual routing pools. |
+| `p` | Open diagnostics and cycle virtual routing pools. |
 | `Space` | Pause or resume automatic sampling. |
 | `r` | Refresh once, including while paused, or retry a refused scope. |
 | `?` / `Esc` | Toggle / close help. |
 | `q` / `Ctrl-C` | Quit and restore the terminal. |
 
-- **Capacity** uses each card's own free and total VRAM. In the wide view,
-  models, hardware queues, and unattributed memory explain the used portion.
-  Busy and memory-busy are utilization, not allocation. A parked model may still
-  hold memory. Host is Radiance's pinned-memory budget, **not** system RAM.
-- **Model rows** show per-card and host holdings, active requests against the
-  reported cap, waits, and decode tokens/s. Pool routes are separate and can
-  change. The monitor does not predict whether an unloaded model will fit.
-- **Selected model** shows decode and prefill trends, KV tokens used / current
-  capacity / potential maximum, prefix hits, draft acceptance, and median time
-  to first token (TTFT) for recent completions. KV is part of an allocation,
-  not extra VRAM. Expert tier counts are units, not bytes. See [SPEC.md](SPEC.md).
+- **Capacity** flags the GPU with the least reported free VRAM, even if it is
+  outside the current two-card window. The bar shows used VRAM as a share of
+  that GPU's total. Busy is utilization, not allocation or a health warning.
+  Host pinned is Radiance's pinned-memory budget, **not** system RAM. The
+  monitor does not predict whether an unloaded model will fit.
+- **Models** show state, active requests against the reported cap, waiting
+  requests, and decode tokens/s. The selected-model summary also shows median
+  time to first token (TTFT) for recent completions.
+- **Diagnostics** add model holdings, pool routing, GPU hardware readings and
+  allocation breakdown, and the selected model's trends, KV/cache metrics,
+  and lifecycle counters. A parked model may still hold memory. KV is part of
+  an allocation, not extra VRAM. Expert tier counts are units, not bytes.
+  See [SPEC.md](SPEC.md).
 
 ### If something looks wrong
 

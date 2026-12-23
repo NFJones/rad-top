@@ -95,9 +95,10 @@ pub async fn run(opts: Options) -> Result<(), String> {
     };
     let mut view = ui::View::new(
         opts.ascii,
-        opts.no_color || std::env::var_os("NO_COLOR").is_some(),
+        opts.once || opts.no_color || std::env::var_os("NO_COLOR").is_some(),
         opts.demo,
     );
+    view.theme = opts.theme;
     if opts.once {
         let mut state = Snapshot::default();
         sample(api.as_ref(), &mut state, 0, false).await;
@@ -105,6 +106,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
             return Err(f.message());
         }
         view.follow(&state);
+        view.details = true;
         let count = state
             .fleet
             .as_ref()
@@ -153,7 +155,9 @@ pub async fn run(opts: Options) -> Result<(), String> {
                     KeyCode::Char('q') => break,
                     KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => break,
                     KeyCode::Char('?') => view.help = !view.help,
-                    KeyCode::Esc => view.help = false,
+                    KeyCode::Esc if view.help => view.help = false,
+                    KeyCode::Esc => view.details = false,
+                    KeyCode::Char('d') if !view.help => view.details = !view.details,
                     KeyCode::Up | KeyCode::Char('k') => view.select(&snapshot, -1),
                     KeyCode::Down | KeyCode::Char('j') => view.select(&snapshot, 1),
                     KeyCode::Char('h') | KeyCode::Left => {
@@ -171,7 +175,10 @@ pub async fn run(opts: Options) -> Result<(), String> {
                         view.automatic = true;
                         view.follow(&snapshot);
                     }
-                    KeyCode::Char('p') => view.next_pool(&snapshot),
+                    KeyCode::Char('p') if !view.help => {
+                        view.details = true;
+                        view.next_pool(&snapshot);
+                    }
                     KeyCode::Char(' ') => {
                         view.paused = !view.paused;
                         tx.send_modify(|c| c.paused = view.paused);
