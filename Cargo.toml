@@ -2,9 +2,15 @@
 name = "rad-top"
 version = "0.1.0"
 edition = "2024"
-description = "A read-only terminal dashboard for Radiance inference servers"
+rust-version = "1.88"
+authors = ["Neil Jones"]
+description = "Monitor Radiance inference servers in the terminal: GPU memory, model activity, request queues, and token throughput"
+repository = "https://github.com/NFJones/rad-top"
 readme = "README.md"
-publish = false
+keywords = ["radiance", "inference", "gpu", "monitoring", "tui"]
+categories = ["command-line-utilities", "visualization"]
+publish = ["crates-io"]
+include = ["/src/**/*.rs", "/tests/terminal.py", "/Justfile", "/README.md", "/SPEC.md", "/LICENSE*"]
 
 [dependencies]
 clap = { version = "4.6", features = ["derive", "env"] }

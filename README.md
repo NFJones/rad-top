@@ -5,10 +5,16 @@ When requests queue up, you can see which GPU has the least free memory
 and how much each model uses, even when parked. rad-top polls the Radiance
 API once a second.
 
-## Install from source
+## Install
 
-On Linux or macOS, install stable Rust with Cargo, a C compiler, CMake, and
-`just`. From the repository root, run:
+On Linux or macOS, use current stable Rust with Cargo, a C compiler, and CMake.
+To install a published release from crates.io:
+
+```sh
+cargo install rad-top --locked
+```
+
+To build from a checkout instead, install `just` and run from the repository root:
 
 ```sh
 just install
@@ -61,4 +67,4 @@ The dashboard follows active work by default. `>` marks the selected model.
 requests. `TOK/S` shows how many tokens the model generates per second.
 A dash means unavailable, not zero. `STALE` means the data is no longer live.
 
-See `rad-top --help` for options and [SPEC.md](SPEC.md) for metric definitions.
+See `rad-top --help` for options and the [specification](https://github.com/NFJones/rad-top/blob/main/SPEC.md) for metric definitions.
