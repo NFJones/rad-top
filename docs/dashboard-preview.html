@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rad-top · Overview design study</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0 auto; padding: 2rem 1rem; max-width: 80rem; background: #101720; color: #edf4fb; font: 16px/1.5 system-ui, sans-serif }
+  h1 { font-size: 1.4rem; margin: 0 0 .4rem }
+  p { color: #b9c9db; margin: .5rem 0 1rem; max-width: 80ch }
+  fieldset { margin: 0; border: none; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem }
+  legend { font-size: .8rem; color: #b9c9db; margin-bottom: .25rem }
+  label { cursor: pointer; background: #192737; border: 1px solid #455973; border-radius: .4rem; padding: .3rem .75rem; font-size: .9rem }
+  label:has(:checked) { background: #1c3046; border-color: #7dc2ff; color: #a9daff }
+  input { accent-color: #7dc2ff; vertical-align: middle; margin: 0 .35em 0 0 }
+  form { display: flex; flex-wrap: wrap; gap: .75rem 1.4rem; margin: 1.25rem 0 }
+  .viewport { overflow: auto; padding: .5rem 0 }
+  .screen {
+    --base: #101720; --panel: #192737; --focus: #1c3046; --ink: #edf4fb; --muted: #9fb2c7;
+    --memory: #7dc2ff; --work: #5de2b2; --context: #c7abff; --warning: #ffd080; --error: #ff8c91;
+    font: clamp(12px, 1.25vw, 16px)/1.45 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    font-variant-ligatures: none; background: var(--base); color: var(--ink); width: 120ch; height: 32lh;
+    box-shadow: 0 0 0 1px #455973; margin: 1px; display: flex; flex-direction: column;
+  }
+  .screen > div { white-space: pre; height: 1lh; flex: none }
+  .band { background: var(--panel) }
+  .selected { background: var(--focus) }
+  .muted { color: var(--muted) }
+  .mem { color: var(--memory) }
+  .work { color: var(--work) }
+  .ctx, kbd { color: var(--context) }
+  kbd { font: inherit; font-weight: bold }
+  .warn { color: var(--warning) }
+  .error { color: var(--error) }
+  .keys { margin-top: auto }
+  .compact, .busy, .failed { display: none }
+  body:has(#small:checked) .screen { width: 80ch; height: 24lh }
+  body:has(#small:checked) .wide, body:has(#busy:checked) .waiting, body:has(#failed:checked) .waiting,
+  body:has(#failed:checked) .notfailed, body:has(#waiting:checked) .nowait { display: none }
+  body:has(#small:checked) .compact, body:has(#busy:checked) .busy, body:has(#failed:checked) .failed { display: inline }
+  body:has(#light:checked) .screen {
+    --base: #f6f8fc; --panel: #e9eef7; --focus: #dceafa; --ink: #192739; --muted: #455973;
+    --memory: #005e96; --work: #00664c; --context: #6841aa; --warning: #864800; --error: #ac2336;
+  }
+  body:has(#mono:checked) .screen { filter: grayscale(1); --panel: var(--base); --focus: var(--base); --muted: var(--ink); --memory: var(--ink); --work: var(--ink); --context: var(--ink); --warning: var(--ink); --error: var(--ink) }
+</style>
+<h1>rad-top / Overview design study</h1>
+<p>Illustrative data, not a live connection. Compare workloads without moving the table. Try finding the parked model’s allocation, then follow the selected model’s output over the last minute.</p>
+<form>
+  <fieldset><legend>Terminal</legend><label><input type="radio" name="size" id="large" checked>120 × 32</label><label><input type="radio" name="size" id="small">80 × 24</label></fieldset>
+  <fieldset><legend>Workload</legend><label><input type="radio" name="state" id="busy">Busy</label><label><input type="radio" name="state" id="waiting" checked>Waiting</label><label><input type="radio" name="state" id="failed">Load failed</label></fieldset>
+  <fieldset><legend>Palette</legend><label><input type="radio" name="palette" id="dark" checked>Dark</label><label><input type="radio" name="palette" id="light">Light</label><label><input type="radio" name="palette" id="mono">Mono</label></fieldset>
+</form>
+<div class="viewport" tabindex="0" role="region" aria-label="Proposed terminal display">
+<div class="screen">
+<div class="band"> <b>rad-top</b>   <b class="busy work">BUSY    </b><b class="waiting warn">WAITING </b><b class="failed warn">DEGRADED</b>    <span class="muted">sample 0.2s ago</span>    <b class="ctx">DEMO</b><span class="wide muted">              Radiance 2.12.1    up 2h 14m                         AUTO</span></div>
+<div> <b class="work">1 active</b>    <b class="waiting warn">1 waiting</b><span class="nowait muted">0 waiting</span>    1 resident    <span class="ctx">1 parked</span>    <span class="notfailed muted">4 cold    0 failed</span><span class="failed"><span class="muted">3 cold</span>    <b class="error">1 failed</b></span><span class="wide">             <span class="work">134.0 tok/s</span> <span class="muted">decode · mistral-nano</span></span></div>
+<div> <span class="busy"><span class="mem">Least free</span>   GPU 0 · 2.3 GiB     <span class="muted">No model changes in 60s</span></span><b class="waiting warn">! qwen4 waiting for GPU space</b><b class="failed error">! glimmer1.5 failed to load</b></div>
+<div class="wide"></div>
+<div class="band"> <b class="mem">CAPACITY</b>    <span class="muted">GiB · bars show memory held</span><span class="wide muted">                                      GPU busy is compute utilization</span></div>
+<div class="muted"> Device          Free    Memory<span class="wide">                    </span>          Used / total    Busy    Temp<span class="wide">    Power    Mem busy</span></div>
+<div> GPU 0 <b class="mem">least</b>      <b class="mem">2.3</b>    <span class="mem">███████████<span class="wide">███████████████████</span></span><span class="muted">░<span class="wide">░</span></span>     29.6 / 31.9     94%     71C<span class="wide">     256W         79%</span></div>
+<div> GPU 1            <span class="mem">2.5</span>    <span class="mem">███████████<span class="wide">███████████████████</span></span><span class="muted">░<span class="wide">░</span></span>     29.4 / 31.9     91%     69C<span class="wide">     250W         77%</span></div>
+<div> Host pinned     <span class="mem">28.0</span>    <span class="mem">█████████<span class="wide">██████████████</span></span><span class="muted">░░░<span class="wide">░░░░░░</span></span>     68.0 / 96.0     <span class="muted">budget</span></div>
+<div class="wide"></div>
+<div class="band"> <b>MODELS</b>  <span class="muted">6 physical · memory in GiB</span>     <span class="ctx">Following active work</span><span class="wide muted">                        h/l GPUs    j/k select</span></div>
+<div class="muted">   Model               <span class="wide">              </span>State      <span class="work">Active</span>  Wait   <span class="work">Tok/s</span>   <span class="mem">GPU 0  GPU 1   Host</span><span class="wide">     TTFT p50</span></div>
+<div>   glimmer1.5          <span class="wide">              </span><span class="notfailed muted">cold   </span><b class="failed error">failed </b><span class="muted">         0     0       —     0.0    0.0    0.0<span class="wide">            —</span></span></div>
+<div class="selected"> <b class="ctx">&gt; mistral-nano</b>        <span class="wide">              </span><b class="work">decode</b>        <b class="work">1/4</b>     0   <b class="work">134.0</b>    <span class="mem">25.3   25.3   48.0</span><span class="wide">        0.80s</span></div>
+<div>   qwen-image          <span class="wide">              </span><span class="muted">cold            0     0       —     0.0    0.0    0.0<span class="wide">            —</span></span></div>
+<div>   qwen3.8             <span class="wide">              </span><span class="muted">cold            0     0       —     0.0    0.0    0.0<span class="wide">            —</span></span></div>
+<div>   qwen4               <span class="wide">              </span>parked          0     <b class="waiting warn">1</b><span class="nowait muted">0</span>       —     <span class="mem">3.0    3.0   20.0</span><span class="wide muted">            —</span></div>
+<div>   qwen4-uncensored    <span class="wide">              </span><span class="muted">cold            0     0       —     0.0    0.0    0.0<span class="wide">            —</span></span></div>
+<div> <span class="ctx">Pool</span> background → mistral-nano<span class="wide muted">        Members: mistral-nano / qwen4</span></div>
+<div class="wide"></div>
+<div class="band"> <b class="ctx">&gt; mistral-nano</b>   <span class="muted">60s · independent scales</span>      TTFT p50 <b>0.80s</b><span class="wide muted">    12 completed</span></div>
+<div> <span class="work">Decode</span>     <b class="work">134.0 tok/s</b>   <span class="work">▇▇██▇▇▇▇▇▇▇▇▇▇▇██▇▇▇▁▁▁▁▁▁▇▇▇██▇▇▇▇▇▇▇▇▇██▇▇▇▇▇▇<span class="wide">▇▁▁▁▁▁▁▇▇██▇</span></span></div>
+<div> Prefill      0.0 tok/s   <span class="muted">▁▁█▁▁▁▁▁▁▁▁▁▁█▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁▁▁▁▁▁▁▁▁▁█▁<span class="wide">▁▁▁▁▁▁▁▁▁▁▁▁</span></span></div>
+<div> <span class="mem">KV</span>   340k / 907k tokens    Prefix 98%    Draft 64%<span class="wide">      <span class="muted">Potential max 1,700k tokens</span></span></div>
+<div class="wide"> Preemptions  0 <span class="muted">this load</span>      Drops  0 tok/s      Last restore  4.4s</div>
+<div class="band keys"> <kbd>d</kbd> details   <kbd>j/k</kbd> select   <kbd>a</kbd> auto   <kbd>Space</kbd> pause   <kbd>?</kbd> help   <kbd>q</kbd> quit<span class="wide">      <kbd>r</kbd> refresh   <kbd>p</kbd> pool   <kbd>h/l</kbd> GPUs</span></div>
+</div>
+</div>
+<p>Blue links memory across sections. Mint tracks live work. Violet marks focus, routing and controls. Amber marks a wait or degraded health; red marks a failure. The keyboard hints illustrate the proposed terminal, not browser shortcuts.</p>
+</html>
