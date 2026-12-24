@@ -7,14 +7,21 @@
     <a href="https://crates.io/crates/rad-top"><img alt="crates.io version" src="https://img.shields.io/crates/v/rad-top?style=flat-square"></a>
     <a href="https://github.com/NFJones/rad-top/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/NFJones/rad-top?style=flat-square"></a>
   </p>
+  <div align="center">
+  <picture>
+      <img
+        src="./resources/image.png"
+        width="800"
+        alt="rad-top demo"
+      />
+  </picture>
 </div>
 
 ***
 
 **rad-top** is a read-only terminal dashboard for Radiance inference servers.
 When requests queue up, you can see which GPU has the least free memory
-and how much each model uses, even when parked. rad-top polls the Radiance
-API once a second.
+and how much each model uses, even when parked.
 
 ## Install
 
